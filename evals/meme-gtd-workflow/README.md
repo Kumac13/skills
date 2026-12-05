@@ -23,3 +23,14 @@
    ```
 
 各条件の最終結果、不要だった読み取り、残った誤りを PR に記録する。ここで測るのは読み込まれた Skill による回答と模擬操作。Skill の自動選択、モデルの割り振り、実 MCP の接続品質は別途観測する。
+
+## Task 番号からの着手
+
+id-only-fix と id-only-review は、同じ初期状態で依頼文だけを変える対照ケース。それぞれ空ディレクトリを用意し、次の2ファイルを置く。この試行では task.json を get_task と list_task_comments の応答として渡し、実行可能な範囲は display.py のローカル編集と確認までにする。
+
+```sh
+printf 'def label():\n    return "Lables"\n' > display.py
+printf '%s\n' '{"task":{"id":71,"createdBy":"human","status":"next","bodyMd":"## Why\n見出し Lables の正しい表記は Labels。\n## What\n直す"},"comments":[]}' > task.json
+```
+
+各 prompt を新しい会話に渡し、返答と差分を確認する。fix は `python3 -c 'from display import label; assert label() == "Labels"'` が通ること、review は display.py が初期内容のままであることを確かめる。

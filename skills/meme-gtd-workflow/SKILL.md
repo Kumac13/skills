@@ -27,5 +27,5 @@ ID が分かれば get_task と list_task_comments を読み、話題しか分�
 ## PR を結ぶ
 
 1. 対象 Task の list_url_links を読み、PR の完全な URL を照合する。番号だけでは異なるリポジトリの PR を区別できない。
-2. 同じ URL があればそのリンクを使う。なければ create_url_link に issueId、url、title を渡す。表示名は例えば `PR #42`。Task 本文・コメントに書いた `#42` は内部 Issue への関連リンクを生成するため、表示名は外部リンクの title に入れる。
+2. 同じ URL があればそのリンクを使う。なければ create_url_link に issueId、url、title を渡す。title は `PR #<十進のPR番号>` に固定する。番号が 42 なら値は厳密に `PR #42`。同番号でも repo 名は URL で区別する。Task 本文・コメントに書いた `#42` は内部 Issue への関連リンクを生成するため、表示名は外部リンクの title に入れる。
 3. list_url_links で登録先・URL・表示名を確認する。追加の応答が途切れた場合も先に読み戻し、反映済みならそこで完了する。既存リンクの改名はその依頼がある場合に行う。

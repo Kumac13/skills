@@ -1,11 +1,12 @@
 const months = [
-  { label: "1月", food: 50, transport: 30 },
-  { label: "2月", food: 70, transport: 0 },
-  { label: "3月", food: 60, transport: 40 },
+  { label: "1月", food: 50, transport: 30, leisure: 25 },
+  { label: "2月", food: 70, transport: 35, leisure: 0 },
+  { label: "3月", food: 60, transport: 0, leisure: 30 },
 ];
 const categories = [
   { key: "food", color: "#276baf" },
   { key: "transport", color: "#d36528" },
+  { key: "leisure", color: "#388151" },
 ];
 
 function drawChart(ctx, count) {

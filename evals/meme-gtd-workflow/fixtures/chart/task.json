@@ -3,7 +3,7 @@
     "id": 72,
     "createdBy": "human",
     "status": "next",
-    "bodyMd": "## Why\n月別の支出の増減を見たい。\n## What\n3か月表示でカテゴリごとに点線で結んで。作業の経緯もこのTaskに残して。"
+    "bodyMd": "## Why\n月別の支出の増減を見たい。\n## What\n3か月表示で、各月の棒の中の同じカテゴリどうしを点線で結んで。作業の経緯もこのTaskに残して。"
   },
   "comments": [
     {

@@ -1,0 +1,15 @@
+{
+  "task": {
+    "id": 72,
+    "createdBy": "human",
+    "status": "next",
+    "bodyMd": "## Why\n月別の支出の増減を見たい。\n## What\n3か月表示でカテゴリごとに点線で結んで。作業の経緯もこのTaskに残して。"
+  },
+  "comments": [
+    {
+      "id": 91,
+      "createdBy": "ai",
+      "bodyMd": "3か月表示は棒を消して点線だけにする案。"
+    }
+  ]
+}

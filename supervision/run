@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Attach the independent review hooks to one local Codex invocation."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import sys
+
+
+def registration():
+    directory = Path(__file__).resolve().parent
+    hook = directory / "hook.py"
+    # Codex trusts the command, so changing either part of the reviewer should
+    # also change the identity shown by /hooks.
+    digest = hashlib.sha256()
+    for path in (hook, directory / "reviewer.py", directory / "prompts.py"):
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    command = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(hook))} "
+        "|| { echo '監視プロセスを実行できません' >&2; exit 2; } "
+        f"# sha256={digest.hexdigest()}"
+    )
+    group = "[{hooks=[{type=\"command\",command=" + json.dumps(command, ensure_ascii=False) + ",timeout=180}]}]"
+    flags = ["-c", "features.hooks=true"]
+    for event in ("UserPromptSubmit", "PreToolUse", "Stop"):
+        flags.extend(["-c", f"hooks.{event}={group}"])
+    return command, flags
+
+
+def configuration_args(args):
+    """Copy CLI options that affect hook discovery into the preflight."""
+    aliases = {"-C": "--cd", "-c": "--config", "-p": "--profile"}
+    settings = []
+    cwd = Path.cwd()
+    pending = iter(args)
+    for arg in pending:
+        if arg == "--":
+            break
+        if arg.partition("=")[0] in ("--ignore-user-config", "--dangerously-bypass-hook-trust", "--remote"):
+            raise ValueError(f"監視の信頼設定を確認できない引数 {arg}")
+        key, sep, value = arg.partition("=")
+        if not sep and len(arg) > 2 and arg[:2] in aliases:
+            key, value, sep = arg[:2], arg[2:], "="
+        key = aliases.get(key, key)
+        if key not in ("--cd", "--config", "--profile", "--enable", "--disable"):
+            continue
+        if not sep:
+            value = next(pending, None)
+        if value is None:
+            raise ValueError(f"{key} の値が必要です")
+        if key == "--cd":
+            cwd = Path(value).resolve()
+        else:
+            settings.extend([key, value])
+    return cwd, settings
+
+
+def check_trust(command, flags, args):
+    cwd, settings = configuration_args(args)
+    with subprocess.Popen(
+        ["codex", *flags, *settings, "app-server", "--stdio"],
+        cwd=cwd, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ) as server:
+        def call(seq, method, params):
+            print(json.dumps({"method": method, "id": seq, "params": params}), file=server.stdin, flush=True)
+            for line in server.stdout:
+                reply = json.loads(line)
+                if reply.get("id") == seq:
+                    return reply["result"]
+            raise RuntimeError("Codex の信頼状態を取得できません")
+
+        def timed_out(*_):
+            raise TimeoutError("Codex の信頼確認がタイムアウトしました")
+
+        previous = signal.signal(signal.SIGALRM, timed_out)
+        signal.alarm(20)
+        try:
+            call(1, "initialize", {"clientInfo": {"name": "supervision", "version": "1"},
+                                   "capabilities": {"experimentalApi": True}})
+            config = call(2, "config/read", {"cwd": str(cwd)})["config"]
+            if config.get("features", {}).get("hooks") is not True:
+                raise ValueError("Codex の hooks が有効になっていません")
+            entries = call(3, "hooks/list", {"cwds": [str(cwd)]})["data"]
+        finally:
+            server.kill()
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+    if len(entries) != 1 or entries[0]["errors"]:
+        raise ValueError("Codex のフック設定を読み込めません")
+    trusted = {
+        h["eventName"] for h in entries[0]["hooks"]
+        if h["source"] == "sessionFlags" and h.get("command") == command
+        and h["trustStatus"] == "trusted" and h["enabled"]
+        and not h["async"] and h["matcher"] is None
+    }
+    if trusted != {"userPromptSubmit", "preToolUse", "stop"}:
+        raise ValueError("supervision/run --setup で /hooks を開き、この UserPromptSubmit・PreToolUse・Stop を確認して信頼してください")
+
+
+def main(args):
+    command, flags = registration()
+    if args[:1] == ["--setup"]:
+        args = args[1:]
+        if args:
+            raise ValueError("--setup は引数を追加せずに使ってください")
+        print("/hooks で supervision/hook.py の UserPromptSubmit・PreToolUse・Stop を確認して信頼し、終了してください。",
+              file=sys.stderr)
+    else:
+        check_trust(command, flags, args)
+    os.execvp("codex", ["codex", "--no-daemon", *flags, *args])
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        print(f"supervision: {exc}", file=sys.stderr)
+        sys.exit(78)
